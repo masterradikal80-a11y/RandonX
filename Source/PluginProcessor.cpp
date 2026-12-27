@@ -4,7 +4,16 @@
 RandonXProcessor::RandonXProcessor()
     : AudioProcessor (BusesProperties().withInput ("Input", juce::AudioChannelSet::stereo(), true)
                                        .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
-      state (*this, nullptr, "RandonX", createLayout()) { rack.attach (state); }
+      state (*this, nullptr, "RandonX", createLayout()) {}
+
+std::array<bool, 4> RandonXProcessor::activeSlots() const
+{
+    const char* ids[] = { "slot1on", "slot2on", "slot3on", "slot4on" };
+    std::array<bool, 4> active {};
+    for (size_t i = 0; i < 4; ++i)
+        active[i] = state.getRawParameterValue (ids[i])->load() > 0.5f;
+    return active;
+}
 
 bool RandonXProcessor::isBusesLayoutSupported (const BusesLayout& l) const
 {
@@ -35,7 +44,7 @@ void RandonXProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
 
     engine.process (buffer, value ("stutter") > 0.5f, value ("rate"), value ("depth"),
                     value ("sync") > 0.5f, quarters[division], bpm, playing, ppq);
-    rack.process (buffer);
+    rack.process (buffer, activeSlots(), getPlayHead());
 }
 
 bool RandonXProcessor::writeWav (const juce::File& file)
@@ -49,10 +58,7 @@ bool RandonXProcessor::writeWav (const juce::File& file)
     if (audio.getNumSamples() == 0 || file.getParentDirectory().createDirectory().failed())
         return false;
 
-    SlotRack exportRack;   // mismos módulos que se escuchan
-    exportRack.attach (state);
-    exportRack.prepare (engine.sr);
-    exportRack.process (audio);
+    rack.processOffline (audio, activeSlots());
 
     file.deleteFile();
     auto stream = file.createOutputStream();
@@ -69,14 +75,43 @@ bool RandonXProcessor::writeWav (const juce::File& file)
 void RandonXProcessor::getStateInformation (juce::MemoryBlock& dest)
 {
     if (auto xml = state.copyState().createXml())
+    {
+        auto* plugins = xml->createNewChildElement ("PLUGINS");
+        rack.save (*plugins);
         copyXmlToBinary (*xml, dest);
+    }
 }
 
 void RandonXProcessor::setStateInformation (const void* data, int size)
 {
-    if (auto xml = getXmlFromBinary (data, size))
-        if (xml->hasTagName (state.state.getType()))
-            state.replaceState (juce::ValueTree::fromXml (*xml));
+    auto xml = getXmlFromBinary (data, size);
+    if (xml == nullptr || ! xml->hasTagName (state.state.getType())) return;
+
+    std::shared_ptr<juce::XmlElement> plugins;
+    if (auto* child = xml->getChildByName ("PLUGINS"))
+    {
+        plugins = std::make_shared<juce::XmlElement> (*child);
+        xml->removeChildElement (child, true);
+    }
+    state.replaceState (juce::ValueTree::fromXml (*xml));
+    if (plugins == nullptr) return;
+
+    // Los plugins se crean siempre en el hilo de mensajes.
+    if (juce::MessageManager::getInstance()->isThisTheMessageThread())
+    {
+        rack.restore (*plugins);
+        updateLatency();
+        return;
+    }
+    juce::WeakReference<RandonXProcessor> weak (this);
+    juce::MessageManager::callAsync ([weak, plugins]
+    {
+        if (auto* self = weak.get())
+        {
+            self->rack.restore (*plugins);
+            self->updateLatency();
+        }
+    });
 }
 
 juce::AudioProcessorEditor* RandonXProcessor::createEditor() { return new RandonXEditor (*this); }

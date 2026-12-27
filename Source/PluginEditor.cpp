@@ -80,68 +80,73 @@ void RandonCanvas::setParameter (const juce::String& id, float value)
     }
 }
 
+RandonCanvas::~RandonCanvas()
+{
+    processor.rack.closeWindows();
+    setLookAndFeel (nullptr);
+}
+
 void RandonCanvas::refreshSlots()
 {
     for (int i = 0; i < 4; ++i)
     {
-        const auto id = "slot" + juce::String (i + 1);
-        const int type = (int) processor.state.getRawParameterValue (id + "type")->load();
-        const bool on = processor.state.getRawParameterValue (id + "on")->load() > 0.5f;
+        auto& slot = processor.rack.slots[(size_t) i];
+        const bool used = slot.plugin != nullptr;
+        const bool on = processor.activeSlots()[(size_t) i];
         const int x = 62 + i * 361;
-        slots[i].setButtonText (type > 0 ? moduleNames()[type].toUpperCase() : juce::String ("+"));
-        slots[i].setBounds (type > 0 ? x + 108 : x, 836, type > 0 ? 226 : 334, 100);
-        power[i].setVisible (type > 0);
+        slots[i].setButtonText (used ? slot.plugin->getName() : juce::String ("+"));
+        slots[i].setBounds (used ? x + 108 : x, 836, used ? 226 : 334, 100);
+        power[i].setVisible (used);
         power[i].setButtonText (on ? "ON" : "OFF");
         power[i].setToggleState (on, juce::dontSendNotification);
-        if (type == 0 && panelSlot == i) { panel.reset(); panelSlot = -1; }
     }
+    processor.updateLatency();
 }
 
-// Slot vacío: elegir módulo. Slot ocupado: abrir o cerrar su interfaz.
+void RandonCanvas::loadPlugin (int i, const juce::String& path)
+{
+    const auto error = processor.rack.load (i, path);
+    if (error.isNotEmpty())
+        juce::NativeMessageBox::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "RandonX", error);
+    else
+        processor.rack.open (i);
+    refreshSlots();
+}
+
+// Slot vacío: lista de VST3 instalados. Slot ocupado: abrir o quitar.
 void RandonCanvas::slotClicked (int i)
 {
-    const auto id = "slot" + juce::String (i + 1);
-    if ((int) processor.state.getRawParameterValue (id + "type")->load() == 0)
+    const juce::Component::SafePointer<RandonCanvas> safe (this);
+    const bool used = processor.rack.slots[(size_t) i].plugin != nullptr;
+    juce::StringArray files;
+    juce::PopupMenu menu;
+    menu.setLookAndFeel (&look);
+
+    if (used)
     {
-        const juce::Component::SafePointer<RandonCanvas> safe (this);
-        juce::PopupMenu menu;
-        const auto names = moduleNames();
-        for (int t = 1; t < names.size(); ++t)
-            menu.addItem (t, names[t]);
-        menu.setLookAndFeel (&look);
-        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (slots[i]),
-            [safe, id] (int result)
-            {
-                if (safe == nullptr || result <= 0) return;
-                safe.getComponent()->setParameter (id + "type", (float) result);
-                safe.getComponent()->setParameter (id + "on", 1.0f);
-            });
-        return;
+        menu.addItem (1, "Abrir plugin");
+        menu.addItem (2, "Quitar");
+    }
+    else
+    {
+        auto& format = processor.rack.format;
+        files = format.searchPathsForPlugins (format.getDefaultLocationsToSearch(), true, false);
+        files.sortNatural();
+        for (int f = 0; f < files.size(); ++f)
+            menu.addItem (f + 1, juce::File (files[f]).getFileNameWithoutExtension());
+        if (files.isEmpty())
+            menu.addItem (-1, "No se encontraron plugins VST3", false);
     }
 
-    const bool wasOpen = panelSlot == i;
-    panel.reset();
-    panelSlot = -1;
-    if (wasOpen) return;
-
-    panel = std::make_unique<SlotPanel> (processor.state, id);
-    panelSlot = i;
-    addAndMakeVisible (*panel);
-    panel->setBounds (62 + i * 361, 642, 334, 184);
-    const juce::Component::SafePointer<RandonCanvas> safeCanvas (this);
-    auto closePanel = [safeCanvas]
-    {
-        juce::MessageManager::callAsync ([safeCanvas]
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (slots[i]).withMaximumNumColumns (4),
+        [safe, i, used, files] (int result)
         {
-            if (auto* canvas = safeCanvas.getComponent())
-            {
-                canvas->panel.reset();
-                canvas->panelSlot = -1;
-            }
+            auto* canvas = safe.getComponent();
+            if (canvas == nullptr || result <= 0) return;
+            if (! used) canvas->loadPlugin (i, files[result - 1]);
+            else if (result == 1) canvas->processor.rack.open (i);
+            else { canvas->processor.rack.unload (i); canvas->refreshSlots(); }
         });
-    };
-    panel->close.onClick = closePanel;
-    panel->remove.onClick = [this, id] { setParameter (id + "type", 0.0f); };
 }
 
 void RandonCanvas::mouseDown (const juce::MouseEvent& e)

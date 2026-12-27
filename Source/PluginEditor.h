@@ -1,13 +1,13 @@
 #pragma once
 #include "PluginProcessor.h"
-#include "Components/SlotPanel.h"
+#include "Components/RandonLookAndFeel.h"
 
 // Todo se dibuja en coordenadas de la referencia (1536 x 1024) y se escala.
 class RandonCanvas : public juce::Component, private juce::Timer
 {
 public:
     explicit RandonCanvas (RandonXProcessor&);
-    ~RandonCanvas() override { setLookAndFeel (nullptr); }
+    ~RandonCanvas() override;
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
@@ -19,8 +19,7 @@ private:
     void setParameter (const juce::String&, float);
     void refreshSlots();
     juce::TextButton power[4];
-    std::unique_ptr<SlotPanel> panel;
-    int panelSlot = -1;
+    void loadPlugin (int, const juce::String&);
     float fractionAt (float x) const { return juce::jlimit (0.0f, 1.0f, (x - 70.0f) / 956.0f); }
     RandonXProcessor& processor;
     Engine& engine;
