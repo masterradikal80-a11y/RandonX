@@ -1,49 +1,36 @@
 #pragma once
 #include "PluginProcessor.h"
-#include "Components/RandonLookAndFeel.h"
 
-// Todo se dibuja en coordenadas de la referencia (1536 x 1024) y se escala.
-class RandonCanvas : public juce::Component, private juce::Timer
+struct RanVoXLook : juce::LookAndFeel_V4
 {
-public:
-    explicit RandonCanvas (RandonXProcessor&);
-    ~RandonCanvas() override;
-    void paint (juce::Graphics&) override;
-    void mouseDown (const juce::MouseEvent&) override;
-    void mouseDrag (const juce::MouseEvent&) override;
-    void mouseUp (const juce::MouseEvent&) override;
-
-private:
-    void timerCallback() override;
-    void slotClicked (int);
-    void setParameter (const juce::String&, float);
-    void refreshSlots();
-    juce::TextButton power[4];
-    void loadPlugin (int, const juce::String&);
-    float fractionAt (float x) const { return juce::jlimit (0.0f, 1.0f, (x - 70.0f) / 956.0f); }
-    RandonXProcessor& processor;
-    Engine& engine;
-    std::unique_ptr<juce::FileChooser> chooser;
-    bool exportArmed = false;
-    float anchor = 0.0f;
-    bool selecting = false;
-    RandonLookAndFeel look;
-    juce::ToggleButton mode;
-    juce::Slider rate, depth;
-    juce::ComboBox division;
-    juce::TextButton capture { "CAPTURE" }, play { "PLAY" }, reset { "RESET" }, sync { "SYNC" }, slots[4];
-
-    using APVTS = juce::AudioProcessorValueTreeState;
-    std::unique_ptr<APVTS::ButtonAttachment> modeA, syncA;
-    std::unique_ptr<APVTS::SliderAttachment> rateA, depthA;
-    std::unique_ptr<APVTS::ComboBoxAttachment> divisionA;
+    void drawButtonBackground (juce::Graphics&, juce::Button&, const juce::Colour&, bool, bool) override;
+    void drawRotarySlider (juce::Graphics&, int, int, int, int, float, float, float, juce::Slider&) override;
+    juce::Font getTextButtonFont (juce::TextButton&, int h) override
+    {
+        return juce::FontOptions (juce::jmin (30.0f, h * 0.4f), juce::Font::bold);
+    }
 };
 
-class RandonXEditor : public juce::AudioProcessorEditor
+class RanVoXEditor : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
-    explicit RandonXEditor (RandonXProcessor&);
+    explicit RanVoXEditor (RanVoXProcessor&);
+    ~RanVoXEditor() override;
+    void paint (juce::Graphics&) override;
     void resized() override;
+
 private:
-    RandonCanvas canvas;
+    void timerCallback() override { repaint(); }
+    void selectModule (int);
+    void place (juce::Component&, int x, int y, int w, int h);
+
+    RanVoXLook look;   // debe declararse antes que los controles
+    RanVoXProcessor& processor;
+    int module = 0;
+
+    juce::TextButton tabs[5], undo { "UNDO" }, redo { "REDO" },
+        rec { "REC" }, stop { "STOP" }, play { "PLAY" },
+        clear { "CLEAR ALL" }, drag { "DRAG OUT" };
+    juce::Slider knobs[6], level;
+    juce::AudioProcessorValueTreeState::SliderAttachment attachment;
 };
