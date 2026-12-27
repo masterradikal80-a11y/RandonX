@@ -47,7 +47,7 @@ public:
     void drawButtonBackground (juce::Graphics& g, juce::Button& b, const juce::Colour&, bool over, bool down) override
     {
         auto r = b.getLocalBounds().toFloat().reduced (4);
-        const bool slot = b.getButtonText() == "+";
+        const bool slot = b.getComponentID() == "slot";
         if (slot)
             for (float i = 12; i > 0; i -= 4)
                 rx::panel (g, r.expanded (i * 0.3f), 32, juce::Colours::transparentBlack, rx::orange.withAlpha (0.2f), i);

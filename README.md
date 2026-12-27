@@ -19,4 +19,6 @@ Con audio sonando: CAPTURE, esperar, STOP (máximo 8 s). Arrastrar sobre la onda
 
 DRAG TO DAW: arrastrar el botón a una pista (se guarda una copia en Documentos/RandonX) o hacer clic para "Guardar como".
 
-Pendiente: slots, presets y guardar el audio capturado con el proyecto.
+SLOTS: "+" elige un módulo (por ahora, Filtro). ON/OFF lo activa; el nombre abre su control y permite quitarlo. Se procesan del 1 al 4 y se guardan con el proyecto.
+
+Pendiente: presets y guardar el audio capturado con el proyecto.

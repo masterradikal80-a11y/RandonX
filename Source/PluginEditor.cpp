@@ -18,6 +18,16 @@ RandonCanvas::RandonCanvas (RandonXProcessor& p) : processor (p), engine (p.engi
     {
         slots[i].setButtonText ("+");
         add (slots[i], 62 + i * 361, 836, 334, 100);
+        slots[i].setComponentID ("slot");
+        slots[i].onClick = [this, i] { slotClicked (i); };
+        addChildComponent (power[i]);
+        power[i].setComponentID ("slot");
+        power[i].setBounds (62 + i * 361, 836, 108, 100);
+        power[i].onClick = [this, i]
+        {
+            const auto id = "slot" + juce::String (i + 1) + "on";
+            setParameter (id, processor.state.getRawParameterValue (id)->load() > 0.5f ? 0.0f : 1.0f);
+        };
     }
     for (auto* k : { &rate, &depth })
     {
@@ -45,8 +55,7 @@ RandonCanvas::RandonCanvas (RandonXProcessor& p) : processor (p), engine (p.engi
         engine.selStart = 0.0f;
         engine.selEnd = 1.0f;
     };
-    for (auto& slot : slots)
-        slot.setEnabled (false);
+    refreshSlots();
     startTimerHz (30);
 }
 
@@ -57,7 +66,76 @@ void RandonCanvas::timerCallback()
     play.setButtonText (playing ? "STOP" : "PLAY");
     capture.setToggleState (capturing, juce::dontSendNotification);
     play.setToggleState (playing, juce::dontSendNotification);
+    refreshSlots();
     repaint();
+}
+
+void RandonCanvas::setParameter (const juce::String& id, float value)
+{
+    if (auto* p = processor.state.getParameter (id))
+    {
+        p->beginChangeGesture();
+        p->setValueNotifyingHost (p->convertTo0to1 (value));
+        p->endChangeGesture();
+    }
+}
+
+void RandonCanvas::refreshSlots()
+{
+    for (int i = 0; i < 4; ++i)
+    {
+        const auto id = "slot" + juce::String (i + 1);
+        const int type = (int) processor.state.getRawParameterValue (id + "type")->load();
+        const bool on = processor.state.getRawParameterValue (id + "on")->load() > 0.5f;
+        const int x = 62 + i * 361;
+        slots[i].setButtonText (type > 0 ? moduleNames()[type].toUpperCase() : juce::String ("+"));
+        slots[i].setBounds (type > 0 ? x + 108 : x, 836, type > 0 ? 226 : 334, 100);
+        power[i].setVisible (type > 0);
+        power[i].setButtonText (on ? "ON" : "OFF");
+        power[i].setToggleState (on, juce::dontSendNotification);
+        if (type == 0 && panelSlot == i) { panel.reset(); panelSlot = -1; }
+    }
+}
+
+// Slot vacío: elegir módulo. Slot ocupado: abrir o cerrar su interfaz.
+void RandonCanvas::slotClicked (int i)
+{
+    const auto id = "slot" + juce::String (i + 1);
+    if ((int) processor.state.getRawParameterValue (id + "type")->load() == 0)
+    {
+        juce::PopupMenu menu;
+        const auto names = moduleNames();
+        for (int t = 1; t < names.size(); ++t)
+            menu.addItem (t, names[t]);
+        menu.setLookAndFeel (&look);
+        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (slots[i]),
+            [safe = juce::Component::SafePointer<RandonCanvas> (this), id] (int result)
+            {
+                if (safe == nullptr || result <= 0) return;
+                safe->setParameter (id + "type", (float) result);
+                safe->setParameter (id + "on", 1.0f);
+            });
+        return;
+    }
+
+    const bool wasOpen = panelSlot == i;
+    panel.reset();
+    panelSlot = -1;
+    if (wasOpen) return;
+
+    panel = std::make_unique<SlotPanel> (processor.state, id);
+    panelSlot = i;
+    addAndMakeVisible (*panel);
+    panel->setBounds (62 + i * 361, 642, 334, 184);
+    auto closePanel = [this]
+    {
+        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<RandonCanvas> (this)]
+        {
+            if (safe != nullptr) { safe->panel.reset(); safe->panelSlot = -1; }
+        });
+    };
+    panel->close.onClick = closePanel;
+    panel->remove.onClick = [this, id] { setParameter (id + "type", 0.0f); };
 }
 
 void RandonCanvas::mouseDown (const juce::MouseEvent& e)

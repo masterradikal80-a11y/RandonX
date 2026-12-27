@@ -4,7 +4,7 @@
 RandonXProcessor::RandonXProcessor()
     : AudioProcessor (BusesProperties().withInput ("Input", juce::AudioChannelSet::stereo(), true)
                                        .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
-      state (*this, nullptr, "RandonX", createLayout()) {}
+      state (*this, nullptr, "RandonX", createLayout()) { rack.attach (state); }
 
 bool RandonXProcessor::isBusesLayoutSupported (const BusesLayout& l) const
 {
@@ -35,18 +35,24 @@ void RandonXProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
 
     engine.process (buffer, value ("stutter") > 0.5f, value ("rate"), value ("depth"),
                     value ("sync") > 0.5f, quarters[division], bpm, playing, ppq);
+    rack.process (buffer);
 }
 
 bool RandonXProcessor::writeWav (const juce::File& file)
 {
     auto value = [this] (const char* id) { return state.getRawParameterValue (id)->load(); };
     const double quarters[] = { 4.0, 2.0, 1.0, 0.5, 0.25, 0.125, 1.5, 0.75, 2.0 / 3.0, 1.0 / 3.0 };
-    const auto audio = engine.render (juce::jlimit (1, 2, getTotalNumOutputChannels()),
+    auto audio = engine.render (juce::jlimit (1, 2, getTotalNumOutputChannels()),
                                       value ("stutter") > 0.5f, value ("rate"), value ("depth"),
                                       value ("sync") > 0.5f,
                                       quarters[juce::jlimit (0, 9, (int) value ("division"))]);
     if (audio.getNumSamples() == 0 || file.getParentDirectory().createDirectory().failed())
         return false;
+
+    SlotRack exportRack;   // mismos módulos que se escuchan
+    exportRack.attach (state);
+    exportRack.prepare (engine.sr);
+    exportRack.process (audio);
 
     file.deleteFile();
     auto stream = file.createOutputStream();

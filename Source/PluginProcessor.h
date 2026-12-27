@@ -1,12 +1,13 @@
 #pragma once
 #include "DSP/Engine.h"
+#include "DSP/Slots.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 
 class RandonXProcessor : public juce::AudioProcessor
 {
 public:
     RandonXProcessor();
-    void prepareToPlay (double rate, int) override { engine.prepare (rate); }
+    void prepareToPlay (double rate, int) override { engine.prepare (rate); rack.prepare (rate); }
     void releaseResources() override {}
     bool isBusesLayoutSupported (const BusesLayout&) const override;
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
@@ -26,5 +27,6 @@ public:
 
     juce::AudioProcessorValueTreeState state;
     Engine engine;
+    SlotRack rack;
     bool writeWav (const juce::File&);
 };
