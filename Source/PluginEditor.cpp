@@ -103,17 +103,18 @@ void RandonCanvas::slotClicked (int i)
     const auto id = "slot" + juce::String (i + 1);
     if ((int) processor.state.getRawParameterValue (id + "type")->load() == 0)
     {
+        const juce::Component::SafePointer<RandonCanvas> safe (this);
         juce::PopupMenu menu;
         const auto names = moduleNames();
         for (int t = 1; t < names.size(); ++t)
             menu.addItem (t, names[t]);
         menu.setLookAndFeel (&look);
         menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (slots[i]),
-            [safe = juce::Component::SafePointer<RandonCanvas> (this), id] (int result)
+            [safe, id] (int result)
             {
                 if (safe == nullptr || result <= 0) return;
-                safe->setParameter (id + "type", (float) result);
-                safe->setParameter (id + "on", 1.0f);
+                safe.getComponent()->setParameter (id + "type", (float) result);
+                safe.getComponent()->setParameter (id + "on", 1.0f);
             });
         return;
     }
@@ -127,11 +128,16 @@ void RandonCanvas::slotClicked (int i)
     panelSlot = i;
     addAndMakeVisible (*panel);
     panel->setBounds (62 + i * 361, 642, 334, 184);
-    auto closePanel = [this]
+    const juce::Component::SafePointer<RandonCanvas> safeCanvas (this);
+    auto closePanel = [safeCanvas]
     {
-        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<RandonCanvas> (this)]
+        juce::MessageManager::callAsync ([safeCanvas]
         {
-            if (safe != nullptr) { safe->panel.reset(); safe->panelSlot = -1; }
+            if (auto* canvas = safeCanvas.getComponent())
+            {
+                canvas->panel.reset();
+                canvas->panelSlot = -1;
+            }
         });
     };
     panel->close.onClick = closePanel;
