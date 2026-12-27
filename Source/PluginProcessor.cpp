@@ -13,8 +13,29 @@ bool RandonXProcessor::isBusesLayoutSupported (const BusesLayout& l) const
             || l.getMainOutputChannelSet() == juce::AudioChannelSet::stereo());
 }
 
-// Etapa 1: el audio pasa sin cambios. El DSP llega en la etapa 2.
-void RandonXProcessor::processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) {}
+void RandonXProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+{
+    juce::ScopedNoDenormals noDenormals;
+    double bpm = 120.0, ppq = 0.0;
+    bool playing = false;
+    if (auto* head = getPlayHead())
+        if (auto info = head->getPosition())
+        {
+            bpm = juce::jmax (20.0, info->getBpm().orFallback (120.0));
+            if (auto q = info->getPpqPosition())
+            {
+                ppq = *q;
+                playing = info->getIsPlaying();
+            }
+        }
+
+    auto value = [this] (const char* id) { return state.getRawParameterValue (id)->load(); };
+    const double quarters[] = { 4.0, 2.0, 1.0, 0.5, 0.25, 0.125, 1.5, 0.75, 2.0 / 3.0, 1.0 / 3.0 };
+    const int division = juce::jlimit (0, 9, (int) value ("division"));
+
+    engine.process (buffer, value ("stutter") > 0.5f, value ("rate"), value ("depth"),
+                    value ("sync") > 0.5f, quarters[division], bpm, playing, ppq);
+}
 
 void RandonXProcessor::getStateInformation (juce::MemoryBlock& dest)
 {

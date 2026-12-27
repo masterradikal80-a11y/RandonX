@@ -3,14 +3,21 @@
 #include "Components/RandonLookAndFeel.h"
 
 // Todo se dibuja en coordenadas de la referencia (1536 x 1024) y se escala.
-class RandonCanvas : public juce::Component
+class RandonCanvas : public juce::Component, private juce::Timer
 {
 public:
-    explicit RandonCanvas (juce::AudioProcessorValueTreeState&);
+    explicit RandonCanvas (RandonXProcessor&);
     ~RandonCanvas() override { setLookAndFeel (nullptr); }
     void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
 
 private:
+    void timerCallback() override;
+    float fractionAt (float x) const { return juce::jlimit (0.0f, 1.0f, (x - 70.0f) / 956.0f); }
+    Engine& engine;
+    float anchor = 0.0f;
+    bool selecting = false;
     RandonLookAndFeel look;
     juce::ToggleButton mode;
     juce::Slider rate, depth;

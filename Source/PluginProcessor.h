@@ -1,11 +1,11 @@
 #pragma once
-#include "DSP/Parameters.h"
+#include "DSP/Engine.h"
 
 class RandonXProcessor : public juce::AudioProcessor
 {
 public:
     RandonXProcessor();
-    void prepareToPlay (double, int) override {}
+    void prepareToPlay (double rate, int) override { engine.prepare (rate); }
     void releaseResources() override {}
     bool isBusesLayoutSupported (const BusesLayout&) const override;
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
@@ -24,4 +24,5 @@ public:
     void setStateInformation (const void*, int) override;
 
     juce::AudioProcessorValueTreeState state;
+    Engine engine;
 };

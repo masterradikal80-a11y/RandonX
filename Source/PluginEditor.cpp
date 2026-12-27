@@ -1,8 +1,9 @@
 #include "PluginEditor.h"
 using R = juce::Rectangle<float>;
 
-RandonCanvas::RandonCanvas (APVTS& s)
+RandonCanvas::RandonCanvas (RandonXProcessor& p) : engine (p.engine)
 {
+    auto& s = p.state;
     setLookAndFeel (&look);
     auto add = [this] (juce::Component& c, int x, int y, int w, int h) { addAndMakeVisible (c); c.setBounds (x, y, w, h); };
     add (mode, 378, 188, 682, 82);
@@ -32,9 +33,46 @@ RandonCanvas::RandonCanvas (APVTS& s)
     depthA = std::make_unique<APVTS::SliderAttachment> (s, "depth", depth);
     divisionA = std::make_unique<APVTS::ComboBoxAttachment> (s, "division", division);
 
-    // Sin función hasta las etapas 3 y 4
-    for (auto* b : { &capture, &play, &reset, &slots[0], &slots[1], &slots[2], &slots[3] })
-        b->setEnabled (false);
+    capture.onClick = [this] { engine.capture = ! engine.capture.load(); };
+    play.onClick = [this]
+    {
+        if (engine.length.load() > 64 && ! engine.capture.load())
+            engine.play = ! engine.play.load();
+    };
+    reset.onClick = [this]
+    {
+        engine.play = false;
+        engine.selStart = 0.0f;
+        engine.selEnd = 1.0f;
+    };
+    for (auto& slot : slots)
+        slot.setEnabled (false);
+    startTimerHz (30);
+}
+
+void RandonCanvas::timerCallback()
+{
+    const bool capturing = engine.capture.load(), playing = engine.play.load();
+    capture.setButtonText (capturing ? "STOP" : "CAPTURE");
+    play.setButtonText (playing ? "STOP" : "PLAY");
+    capture.setToggleState (capturing, juce::dontSendNotification);
+    play.setToggleState (playing, juce::dontSendNotification);
+    repaint();
+}
+
+void RandonCanvas::mouseDown (const juce::MouseEvent& e)
+{
+    selecting = R (66, 316, 964, 255).contains (e.position)
+                && engine.length.load() > 0 && ! engine.capture.load();
+    anchor = fractionAt (e.position.x);
+}
+
+void RandonCanvas::mouseDrag (const juce::MouseEvent& e)
+{
+    if (! selecting) return;
+    const float x = fractionAt (e.position.x);
+    engine.selStart = juce::jmin (anchor, x);
+    engine.selEnd = juce::jmax (anchor, x);
 }
 
 void RandonCanvas::paint (juce::Graphics& g)
@@ -68,7 +106,7 @@ void RandonCanvas::paint (juce::Graphics& g)
     {
         R c (1258 + i * 86.0f, 56, 66, 66);
         rx::panel (g, c, 33, rx::black, juce::Colour (0xff6b5a20));
-        text (icons[i], c, 46, rx::yellow);
+        text (icons[i], c, 34, rx::yellow);
     }
 
     // Logotipo
@@ -82,8 +120,29 @@ void RandonCanvas::paint (juce::Graphics& g)
     // Visor (vacío hasta que exista captura real)
     rx::panel (g, { 44, 274, 1006, 383 }, 26, rx::black, rx::orange, 4);
     rx::panel (g, { 66, 316, 964, 255 }, 8, juce::Colours::black, juce::Colour (0xff3a3a3a));
-    g.setColour (rx::orange);  g.fillRect (R (70, 452, 956, 2));
-    text ("SIN AUDIO CAPTURADO", { 66, 330, 964, 60 }, 28, rx::yellow.withAlpha (0.6f));
+    const int len = engine.length.load(), cap = engine.capacity();
+    if (len > 0 && cap > 0)
+    {
+        const int used = juce::jlimit (1, Engine::bins, (int) ((juce::int64) len * Engine::bins / cap));
+        for (int x = 0; x < 956; x += 3)
+        {
+            const float h = juce::jmax (1.0f, juce::jmin (1.0f, engine.peaks[(size_t) (x * used / 956)].load()) * 118.0f);
+            g.setColour (rx::orange.interpolatedWith (rx::yellow, juce::jmin (1.0f, h / 70.0f)));
+            g.fillRect (R (70.0f + (float) x, 443.0f - h, 2.0f, h * 2.0f));
+        }
+        const float x1 = 70.0f + engine.selStart.load() * 956.0f, x2 = 70.0f + engine.selEnd.load() * 956.0f;
+        g.setColour (rx::yellow.withAlpha (0.25f));  g.fillRect (R (x1, 318, x2 - x1, 251));
+        g.setColour (rx::yellow);
+        for (float x : { x1, x2 })
+        {
+            g.fillRect (R (x - 2, 318, 4, 251));
+            juce::Path marker;
+            marker.addTriangle (x - 12, 296, x + 12, 296, x, 320);
+            g.fillPath (marker);
+        }
+    }
+    else
+        text ("SIN AUDIO CAPTURADO", { 66, 413, 964, 60 }, 28, rx::yellow.withAlpha (0.6f));
     rx::panel (g, { 72, 588, 954, 55 }, 24, rx::black, rx::orange);
     text ("DRAG TO DAW", { 72, 588, 954, 55 }, 32, rx::yellow);
 
@@ -96,7 +155,7 @@ void RandonCanvas::paint (juce::Graphics& g)
     text (juce::String (juce::roundToInt (depth.getValue())) + "%", { 1320, 586, 168, 66 }, 32, rx::yellow);
 }
 
-RandonXEditor::RandonXEditor (RandonXProcessor& p) : AudioProcessorEditor (p), canvas (p.state)
+RandonXEditor::RandonXEditor (RandonXProcessor& p) : AudioProcessorEditor (p), canvas (p)
 {
     addAndMakeVisible (canvas);
     canvas.setBounds (0, 0, 1536, 1024);
