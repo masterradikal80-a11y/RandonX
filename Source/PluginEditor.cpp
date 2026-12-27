@@ -1,7 +1,7 @@
 #include "PluginEditor.h"
 using R = juce::Rectangle<float>;
 
-RandonCanvas::RandonCanvas (RandonXProcessor& p) : engine (p.engine)
+RandonCanvas::RandonCanvas (RandonXProcessor& p) : processor (p), engine (p.engine)
 {
     auto& s = p.state;
     setLookAndFeel (&look);
@@ -65,14 +65,45 @@ void RandonCanvas::mouseDown (const juce::MouseEvent& e)
     selecting = R (66, 316, 964, 255).contains (e.position)
                 && engine.length.load() > 0 && ! engine.capture.load();
     anchor = fractionAt (e.position.x);
+    exportArmed = R (72, 588, 954, 55).contains (e.position)
+                  && engine.length.load() > 0 && ! engine.capture.load();
 }
 
 void RandonCanvas::mouseDrag (const juce::MouseEvent& e)
 {
+    if (exportArmed && e.getDistanceFromDragStart() > 8)
+    {
+        exportArmed = false;
+        // Carpeta permanente: el DAW puede seguir usando el archivo después.
+        const auto file = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
+                              .getChildFile ("RandonX")
+                              .getChildFile ("RandonX_" + juce::String (juce::Time::currentTimeMillis()) + ".wav");
+        if (processor.writeWav (file))
+            juce::DragAndDropContainer::performExternalDragDropOfFiles ({ file.getFullPathName() }, false, this);
+        return;
+    }
     if (! selecting) return;
     const float x = fractionAt (e.position.x);
     engine.selStart = juce::jmin (anchor, x);
     engine.selEnd = juce::jmax (anchor, x);
+}
+
+// Un clic sin arrastrar abre "Guardar como".
+void RandonCanvas::mouseUp (const juce::MouseEvent&)
+{
+    if (! exportArmed) return;
+    exportArmed = false;
+    chooser = std::make_unique<juce::FileChooser> ("Exportar WAV",
+        juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("RandonX.wav"), "*.wav");
+    chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
+                          | juce::FileBrowserComponent::warnAboutOverwriting,
+        [this] (const juce::FileChooser& fc)
+        {
+            const auto file = fc.getResult();
+            if (file != juce::File() && ! processor.writeWav (file.withFileExtension ("wav")))
+                juce::NativeMessageBox::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon,
+                                                             "RandonX", "No se pudo guardar el WAV.");
+        });
 }
 
 void RandonCanvas::paint (juce::Graphics& g)

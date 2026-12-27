@@ -17,4 +17,6 @@ Copiar la carpeta RandonX.vst3 (de build/RandonX_artefacts/Release/VST3) a C:\Pr
 ## Probar
 Con audio sonando: CAPTURE, esperar, STOP (máximo 8 s). Arrastrar sobre la onda para elegir un fragmento. PLAY lo repite en bucle: REVERSE invertido, STUTTERS con repeticiones al BPM. RESET detiene y selecciona todo. Rate actúa con SYNC apagado; la división, con SYNC encendido.
 
-Pendiente: Drag to DAW / WAV, slots, presets y guardar el audio capturado con el proyecto.
+DRAG TO DAW: arrastrar el botón a una pista (se guarda una copia en Documentos/RandonX) o hacer clic para "Guardar como".
+
+Pendiente: slots, presets y guardar el audio capturado con el proyecto.

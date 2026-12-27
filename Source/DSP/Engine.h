@@ -18,6 +18,30 @@ struct Engine
     bool wasCapturing = false;
     juce::SmoothedValue<float> mix, depth;
 
+    std::atomic<double> lastBpm { 120.0 };
+
+    // Procesa una vez la selección, fuera del hilo de audio, con un motor aparte.
+    juce::AudioBuffer<float> render (int channels, bool stutter, float rateHz, float depthPercent,
+                                     bool sync, double quarters) const
+    {
+        const int len = length.load();
+        const int a = (int) (selStart.load() * (float) len);
+        const int n = juce::jmin (len, (int) (selEnd.load() * (float) len)) - a;
+        if (capture.load() || n <= 64) return {};
+
+        Engine copy;
+        copy.prepare (sr);
+        copy.store.makeCopyOf (store);
+        copy.length = len;
+        copy.selStart = selStart.load();
+        copy.selEnd = selEnd.load();
+        copy.play = true;
+        juce::AudioBuffer<float> out (channels, n);
+        out.clear();
+        copy.process (out, stutter, rateHz, depthPercent, sync, quarters, lastBpm.load(), false, 0.0);
+        return out;
+    }
+
     int capacity() const { return store.getNumSamples(); }
 
     void prepare (double rate)
@@ -44,6 +68,7 @@ struct Engine
         const int n = buffer.getNumSamples();
         const int chans = juce::jmin (2, buffer.getNumChannels());
         const bool cap = capture.load();
+        lastBpm = bpm;
 
         if (cap && ! wasCapturing)
         {

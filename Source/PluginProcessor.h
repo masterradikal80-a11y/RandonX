@@ -1,5 +1,6 @@
 #pragma once
 #include "DSP/Engine.h"
+#include <juce_audio_formats/juce_audio_formats.h>
 
 class RandonXProcessor : public juce::AudioProcessor
 {
@@ -25,4 +26,5 @@ public:
 
     juce::AudioProcessorValueTreeState state;
     Engine engine;
+    bool writeWav (const juce::File&);
 };

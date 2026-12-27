@@ -37,6 +37,29 @@ void RandonXProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
                     value ("sync") > 0.5f, quarters[division], bpm, playing, ppq);
 }
 
+bool RandonXProcessor::writeWav (const juce::File& file)
+{
+    auto value = [this] (const char* id) { return state.getRawParameterValue (id)->load(); };
+    const double quarters[] = { 4.0, 2.0, 1.0, 0.5, 0.25, 0.125, 1.5, 0.75, 2.0 / 3.0, 1.0 / 3.0 };
+    const auto audio = engine.render (juce::jlimit (1, 2, getTotalNumOutputChannels()),
+                                      value ("stutter") > 0.5f, value ("rate"), value ("depth"),
+                                      value ("sync") > 0.5f,
+                                      quarters[juce::jlimit (0, 9, (int) value ("division"))]);
+    if (audio.getNumSamples() == 0 || file.getParentDirectory().createDirectory().failed())
+        return false;
+
+    file.deleteFile();
+    auto stream = file.createOutputStream();
+    if (stream == nullptr) return false;
+
+    juce::WavAudioFormat wav;
+    std::unique_ptr<juce::AudioFormatWriter> writer (wav.createWriterFor (
+        stream.get(), engine.sr, (unsigned int) audio.getNumChannels(), 24, {}, 0));
+    if (writer == nullptr) return false;
+    stream.release();   // el writer pasa a ser el dueño
+    return writer->writeFromAudioSampleBuffer (audio, 0, audio.getNumSamples());
+}
+
 void RandonXProcessor::getStateInformation (juce::MemoryBlock& dest)
 {
     if (auto xml = state.copyState().createXml())

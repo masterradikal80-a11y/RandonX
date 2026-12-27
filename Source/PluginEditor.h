@@ -11,11 +11,15 @@ public:
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
 
 private:
     void timerCallback() override;
     float fractionAt (float x) const { return juce::jlimit (0.0f, 1.0f, (x - 70.0f) / 956.0f); }
+    RandonXProcessor& processor;
     Engine& engine;
+    std::unique_ptr<juce::FileChooser> chooser;
+    bool exportArmed = false;
     float anchor = 0.0f;
     bool selecting = false;
     RandonLookAndFeel look;
